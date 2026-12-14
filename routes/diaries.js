@@ -1,10 +1,15 @@
 // 일기 CRUD 라우터  (/diaries)
 const express = require('express');
-const db = require('../db');
+const { connect, Diary, mongoose } = require('../db');
 const view = require('../views');
 
 const router = express.Router();
 const MOODS = ['😊', '😐', '😢', '😡', '😴'];
+
+// 모든 요청 전에 DB 연결
+router.use(async (req, res, next) => {
+  try { await connect(); next(); } catch (e) { next(e); }
+});
 
 // 입력값 검사
 function validate(body) {
@@ -19,9 +24,7 @@ function validate(body) {
 // [R] 목록  GET /diaries
 router.get('/', async (req, res, next) => {
   try {
-    const { rows } = await db.query(
-      'SELECT id, title, mood, created_at FROM diaries ORDER BY created_at DESC'
-    );
+    const rows = await Diary.find().sort({ created_at: -1 });
     res.send(view.list(rows));
   } catch (e) { next(e); }
 });
@@ -36,35 +39,32 @@ router.post('/', async (req, res, next) => {
   try {
     const v = validate(req.body);
     if (v.error) return res.status(400).send(view.form({ moods: MOODS, diary: req.body, error: v.error }));
-    const { rows } = await db.query(
-      'INSERT INTO diaries (title, content, mood) VALUES ($1, $2, $3) RETURNING id',
-      [v.title, v.content, v.mood]
-    );
-    res.redirect(`/diaries/${rows[0].id}`);
+    const diary = await Diary.create(v);
+    res.redirect(`/diaries/${diary.id}`);
   } catch (e) { next(e); }
 });
 
-// id 숫자 확인
+// id 형식(ObjectId) 확인
 router.param('id', (req, res, next, id) => {
-  if (!/^\d+$/.test(id)) return res.status(404).send(view.notFound());
+  if (!mongoose.isValidObjectId(id)) return res.status(404).send(view.notFound());
   next();
 });
 
 // [R] 상세  GET /diaries/:id
 router.get('/:id', async (req, res, next) => {
   try {
-    const { rows } = await db.query('SELECT * FROM diaries WHERE id = $1', [req.params.id]);
-    if (!rows[0]) return res.status(404).send(view.notFound());
-    res.send(view.detail(rows[0]));
+    const diary = await Diary.findById(req.params.id);
+    if (!diary) return res.status(404).send(view.notFound());
+    res.send(view.detail(diary));
   } catch (e) { next(e); }
 });
 
 // 수정 화면  GET /diaries/:id/edit
 router.get('/:id/edit', async (req, res, next) => {
   try {
-    const { rows } = await db.query('SELECT * FROM diaries WHERE id = $1', [req.params.id]);
-    if (!rows[0]) return res.status(404).send(view.notFound());
-    res.send(view.form({ moods: MOODS, diary: rows[0] }));
+    const diary = await Diary.findById(req.params.id);
+    if (!diary) return res.status(404).send(view.notFound());
+    res.send(view.form({ moods: MOODS, diary }));
   } catch (e) { next(e); }
 });
 
@@ -75,19 +75,16 @@ router.put('/:id', async (req, res, next) => {
     if (v.error) {
       return res.status(400).send(view.form({ moods: MOODS, diary: { ...req.body, id: req.params.id }, error: v.error }));
     }
-    const result = await db.query(
-      'UPDATE diaries SET title = $1, content = $2, mood = $3, updated_at = NOW() WHERE id = $4',
-      [v.title, v.content, v.mood, req.params.id]
-    );
-    if (result.rowCount === 0) return res.status(404).send(view.notFound());
-    res.redirect(`/diaries/${req.params.id}`);
+    const diary = await Diary.findByIdAndUpdate(req.params.id, v, { new: true, runValidators: true });
+    if (!diary) return res.status(404).send(view.notFound());
+    res.redirect(`/diaries/${diary.id}`);
   } catch (e) { next(e); }
 });
 
 // [D] 삭제  DELETE /diaries/:id
 router.delete('/:id', async (req, res, next) => {
   try {
-    await db.query('DELETE FROM diaries WHERE id = $1', [req.params.id]);
+    await Diary.findByIdAndDelete(req.params.id);
     res.redirect('/diaries');
   } catch (e) { next(e); }
 });
