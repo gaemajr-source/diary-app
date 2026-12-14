@@ -1,0 +1,20 @@
+{
+  "name": "diary-app",
+  "version": "1.0.0",
+  "description": "Express 일기장 (CRUD) - 기말고사 과제",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "author": "김현서 202610390",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}
